@@ -1,0 +1,56 @@
+[
+  {
+    "slug": "scratch-coding-for-kids",
+    "title": "Scratch Coding for Kids",
+    "subtitle": "Build Animated Stories, Interactive Art, and Fun Block Games",
+    "ageBadge": "Ages 6–8",
+    "priceKes": 999,
+    "themeGradient": "linear-gradient(135deg, #EA580C 0%, #F59E0B 100%)",
+    "accentColor": "#FEF08A",
+    "chapterCount": 6,
+    "coverPath": "/books/scratch-coding-for-kids/cover.png",
+    "samplePath": "/books/scratch-coding-for-kids/sample.pdf",
+    "privateStorageKey": "ebooks/scratch-coding-for-kids/full.pdf",
+    "rating": 4.9,
+    "reviewCount": 128
+  },
+  {
+    "slug": "python-for-kids",
+    "title": "Python for Kids: Beginner Guide",
+    "subtitle": "Fun Coding Projects, Smart Bots, and Step-by-Step Games",
+    "ageBadge": "Ages 9–13",
+    "priceKes": 999,
+    "themeGradient": "linear-gradient(135deg, #1E3A8A 0%, #2563EB 100%)",
+    "accentColor": "#FACC15",
+    "chapterCount": 6,
+    "coverPath": "/books/python-for-kids/cover.png",
+    "samplePath": "/books/python-for-kids/sample.pdf",
+    "privateStorageKey": "ebooks/python-for-kids/full.pdf"
+  },
+  {
+    "slug": "web-design-for-kids",
+    "title": "Web Design for Kids",
+    "subtitle": "Create Colorful Webpages & Digital Comics with HTML and CSS",
+    "ageBadge": "Ages 10–13",
+    "priceKes": 999,
+    "themeGradient": "linear-gradient(135deg, #059669 0%, #10B981 100%)",
+    "accentColor": "#FACC15",
+    "chapterCount": 6,
+    "coverPath": "/books/web-design-for-kids/cover.png",
+    "samplePath": "/books/web-design-for-kids/sample.pdf",
+    "privateStorageKey": "ebooks/web-design-for-kids/full.pdf"
+  },
+  {
+    "slug": "build-cool-games",
+    "title": "Build Cool Games",
+    "subtitle": "Game Loops, Scoreboards, and Playable Projects for Young Creators",
+    "ageBadge": "Ages 9–13",
+    "priceKes": 999,
+    "themeGradient": "linear-gradient(135deg, #6D28D9 0%, #9333EA 100%)",
+    "accentColor": "#FACC15",
+    "chapterCount": 6,
+    "coverPath": "/books/build-cool-games/cover.png",
+    "samplePath": "/books/build-cool-games/sample.pdf",
+    "privateStorageKey": "ebooks/build-cool-games/full.pdf"
+  }
+]

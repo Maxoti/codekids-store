@@ -1,0 +1,49 @@
+@import "tailwindcss";
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #f1f5f9;
+  --border-subtle: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent-brand: #2563eb;
+  --accent-cta: #facc15;
+  --star-active: #fbbf24;
+}
+
+.dark {
+  --bg-canvas: #090d16;       /* Deep midnight navy */
+  --bg-surface: #111827;      /* Elevated slate-900 card */
+  --bg-surface-alt: #1e293b;  /* slate-800 pill/input */
+  --border-subtle: #1e293b;   /* Subtle dark border */
+  --text-primary: #f8fafc;    /* Crisp off-white */
+  --text-secondary: #94a3b8;  /* Muted slate-400 */
+  --accent-brand: #38bdf8;    /* Luminous sky-400 */
+  --accent-cta: #facc15;      /* High-contrast yellow CTA */
+  --star-active: #fbbf24;     /* Warm gold star */
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-alt: var(--bg-surface-alt);
+  --color-subtle: var(--border-subtle);
+  --color-primary: var(--text-primary);
+  --color-secondary: var(--text-secondary);
+  --color-brand: var(--accent-brand);
+  --color-cta: var(--accent-cta);
+  --color-star: var(--star-active);
+  --font-sans: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
