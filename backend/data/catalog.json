@@ -1,0 +1,26 @@
+[
+  {
+    "slug": "scratch-coding-for-kids",
+    "title": "Scratch Coding for Kids",
+    "priceKes": 999,
+    "privateStorageKey": "ebooks/scratch-coding-for-kids/full.pdf"
+  },
+  {
+    "slug": "python-for-kids",
+    "title": "Python for Kids: Beginner Guide",
+    "priceKes": 999,
+    "privateStorageKey": "ebooks/python-for-kids/full.pdf"
+  },
+  {
+    "slug": "web-design-for-kids",
+    "title": "Web Design for Kids",
+    "priceKes": 999,
+    "privateStorageKey": "ebooks/web-design-for-kids/full.pdf"
+  },
+  {
+    "slug": "build-cool-games",
+    "title": "Build Cool Games",
+    "priceKes": 999,
+    "privateStorageKey": "ebooks/build-cool-games/full.pdf"
+  }
+]

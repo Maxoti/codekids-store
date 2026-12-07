@@ -1,0 +1,29 @@
+---
+# cPanel Git Version Control deployment for the CodeKids backend.
+# Place this file at the ROOT of the repository (next to the backend/ folder) and commit it.
+# (If backend/ is its own repository, change "backend/" in the rsync line to "./".)
+deployment:
+  tasks:
+    # ---- EDIT THESE THREE VALUES -------------------------------------------------
+    # Your cPanel username (the one in /home/<username>).
+    - export CPUSER=revision
+    # The "Application root" you gave in Setup Node.js App.
+    - export APP_ROOT=codekids-backend
+    # The Node.js version you picked for the app (the folder name under nodevenv/<app>/).
+    - export NODE_VERSION=22
+    # -------------------------------------------------------------------------------
+
+    - export DEPLOYPATH=/home/$CPUSER/$APP_ROOT
+    - export NODE_ACTIVATE=/home/$CPUSER/nodevenv/$APP_ROOT/$NODE_VERSION/bin/activate
+
+    # 1. Copy the code. Never touch the settings, installed packages or logs on the server.
+    - mkdir -p $DEPLOYPATH
+    - /bin/rm -rf $DEPLOYPATH/dist
+    - /usr/bin/rsync -a --exclude=node_modules --exclude=.env --exclude=tmp --exclude=stderr.log --exclude=.git backend/ $DEPLOYPATH/
+
+    # 2. Install packages (including TypeScript) and compile src/ into dist/.
+    - . $NODE_ACTIVATE && cd $DEPLOYPATH && npm install --include=dev --no-audit --no-fund && npm run build
+
+    # 3. Restart the app so Passenger loads the new dist/app.js.
+    - mkdir -p $DEPLOYPATH/tmp
+    - touch $DEPLOYPATH/tmp/restart.txt
