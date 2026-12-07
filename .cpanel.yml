@@ -13,8 +13,8 @@ deployment:
     - export NODE_VERSION=22
     # -------------------------------------------------------------------------------
 
-    - export DEPLOYPATH=/home/$CPUSER/$APP_ROOT
-    - export NODE_ACTIVATE=/home/$CPUSER/nodevenv/$APP_ROOT/$NODE_VERSION/bin/activate
+    - export DEPLOYPATH=$HOME/$APP_ROOT
+    - export NODE_ACTIVATE=$HOME/nodevenv/$APP_ROOT/$NODE_VERSION/bin/activate
 
     # 1. Copy the code. Never touch the settings, installed packages or logs on the server.
     - mkdir -p $DEPLOYPATH
