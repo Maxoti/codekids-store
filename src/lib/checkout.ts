@@ -1,5 +1,5 @@
 // Shared checkout helpers. No 'use client' here, so the same phone/email rules
-// can be reused by the server route that receives the order.
+// can be reused by server code too.
 
 export interface DownloadLink {
   slug: string;
@@ -15,7 +15,19 @@ export interface OrderResponse {
   downloads?: DownloadLink[];
 }
 
-const CHECKOUT_URL = '/api/checkout';
+// The API lives on cPanel, e.g. https://codekids-api.revisionvault.co.ke
+// Set NEXT_PUBLIC_API_URL in Vercel (Production) and redeploy after changing it.
+// It must be written exactly like this so Next.js can put the value into the browser code.
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/+$/, '');
+
+const GENERIC_ERROR = 'Could not start the payment. Please try again.';
+
+function apiUrl(path: string): string {
+  if (!API_BASE) {
+    throw new Error('The shop is not connected to its payment server yet.');
+  }
+  return `${API_BASE}${path}`;
+}
 
 /** 0712 345 678, +254712345678, 254712345678 or 712345678  ->  254712345678 (else null) */
 export function normalizeKenyanPhone(input: string): string | null {
@@ -34,7 +46,7 @@ export function formatKes(amount: number): string {
 }
 
 /**
- * Starts the payment. Only slugs are sent: the server must look the prices up
+ * Starts the payment. Only slugs are sent: the server looks the prices up
  * itself, because a price sent from the browser can be edited by the buyer.
  */
 export async function startCheckout(body: {
@@ -42,20 +54,34 @@ export async function startCheckout(body: {
   email: string;
   slugs: string[];
 }): Promise<{ orderId: string }> {
-  const res = await fetch(CHECKOUT_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => ({}))) as { orderId?: string; error?: string };
+  const url = apiUrl('/api/checkout');
+
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // Network down, blocked by CORS, or the server is unreachable.
+    throw new Error('Could not reach the payment server. Check your internet and try again.');
+  }
+
+  const data = (await res.json().catch(() => ({}))) as {
+    orderId?: string;
+    message?: string;
+    error?: string;
+  };
+
   if (!res.ok || !data.orderId) {
-    throw new Error(data.error || 'Could not start the payment. Please try again.');
+    throw new Error(data.message || data.error || GENERIC_ERROR);
   }
   return { orderId: data.orderId };
 }
 
 export async function fetchOrder(orderId: string): Promise<OrderResponse> {
-  const res = await fetch(`${CHECKOUT_URL}/${encodeURIComponent(orderId)}`, {
+  const res = await fetch(apiUrl(`/api/orders/${encodeURIComponent(orderId)}`), {
     cache: 'no-store',
   });
   if (!res.ok) throw new Error('Status check failed');
