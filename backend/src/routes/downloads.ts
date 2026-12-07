@@ -20,7 +20,7 @@ function notValid(res: Response): void {
 downloadsRouter.get(
   '/:token',
   asyncHandler(async (req, res) => {
-    const token = req.params.token ?? '';
+    const token = String(req.params.token ?? '');
     if (!DOWNLOAD_TOKEN_PATTERN.test(token)) {
       notValid(res);
       return;

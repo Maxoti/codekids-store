@@ -46,7 +46,7 @@ async function handleCallback(body) {
 // POST /api/payments/callback/:secret  - called by Safaricom with the payment result.
 // The path avoids the word "mpesa" because Safaricom can reject callback URLs containing it.
 exports.paymentsRouter.post('/callback/:secret', (0, http_1.asyncHandler)(async (req, res) => {
-    if (!safeEqual(req.params.secret ?? '', config_1.config.mpesa.callbackSecret)) {
+    if (!safeEqual(String(req.params.secret ?? ''), config_1.config.mpesa.callbackSecret)) {
         res.status(404).json({ message: 'Not found' });
         return;
     }

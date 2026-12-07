@@ -17,7 +17,7 @@ function notValid(res) {
 }
 // GET /api/downloads/:token  ->  302 to a short-lived signed link for the private PDF
 exports.downloadsRouter.get('/:token', (0, http_1.asyncHandler)(async (req, res) => {
-    const token = req.params.token ?? '';
+    const token = String(req.params.token ?? '');
     if (!validation_1.DOWNLOAD_TOKEN_PATTERN.test(token)) {
         notValid(res);
         return;

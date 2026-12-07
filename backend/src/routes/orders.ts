@@ -10,7 +10,7 @@ export const ordersRouter = Router();
 ordersRouter.get(
   '/:id',
   asyncHandler(async (req, res) => {
-    const id = req.params.id ?? '';
+    const id = String(req.params.id ?? '');
     if (!UUID_PATTERN.test(id)) {
       res.status(404).json(errorBody('Order not found.'));
       return;

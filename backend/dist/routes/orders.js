@@ -9,7 +9,7 @@ exports.ordersRouter = (0, express_1.Router)();
 // GET /api/orders/:id  ->  { status, message?, downloads? }
 // The storefront polls this every few seconds while the buyer enters their PIN.
 exports.ordersRouter.get('/:id', (0, http_1.asyncHandler)(async (req, res) => {
-    const id = req.params.id ?? '';
+    const id = String(req.params.id ?? '');
     if (!validation_1.UUID_PATTERN.test(id)) {
         res.status(404).json((0, http_1.errorBody)('Order not found.'));
         return;
