@@ -59,7 +59,7 @@ async function handleCallback(body: StkCallbackBody | undefined): Promise<void> 
 paymentsRouter.post(
   '/callback/:secret',
   asyncHandler(async (req, res) => {
-    if (!safeEqual(String(req.params.secret ?? ''), config.mpesa.callbackSecret)) {
+    if (!safeEqual(req.params.secret ?? '', config.mpesa.callbackSecret)) {
       res.status(404).json({ message: 'Not found' });
       return;
     }

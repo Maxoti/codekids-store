@@ -41,7 +41,7 @@ checkoutRouter.post(
     }
 
     // Prices come from the server's own catalog, never from the request.
-    const books = getBooks(slugs);
+    const books = await getBooks(slugs);
     if (!books) {
       res.status(400).json(errorBody('One of the selected books is no longer available.'));
       return;

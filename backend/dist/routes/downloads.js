@@ -17,7 +17,7 @@ function notValid(res) {
 }
 // GET /api/downloads/:token  ->  302 to a short-lived signed link for the private PDF
 exports.downloadsRouter.get('/:token', (0, http_1.asyncHandler)(async (req, res) => {
-    const token = String(req.params.token ?? '');
+    const token = req.params.token ?? '';
     if (!validation_1.DOWNLOAD_TOKEN_PATTERN.test(token)) {
         notValid(res);
         return;
@@ -37,7 +37,7 @@ exports.downloadsRouter.get('/:token', (0, http_1.asyncHandler)(async (req, res)
         notValid(res);
         return;
     }
-    const book = (0, catalog_1.getBook)(item.slug);
+    const book = await (0, catalog_1.getBook)(item.slug);
     if (!book) {
         console.error(`Download token for "${item.slug}" which is not in the catalog.`);
         res.status(500).type('text/plain').send('This file is unavailable. Please contact support.');

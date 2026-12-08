@@ -20,7 +20,7 @@ function notValid(res: Response): void {
 downloadsRouter.get(
   '/:token',
   asyncHandler(async (req, res) => {
-    const token = String(req.params.token ?? '');
+    const token = req.params.token ?? '';
     if (!DOWNLOAD_TOKEN_PATTERN.test(token)) {
       notValid(res);
       return;
@@ -46,7 +46,7 @@ downloadsRouter.get(
       return;
     }
 
-    const book = getBook(item.slug);
+    const book = await getBook(item.slug);
     if (!book) {
       console.error(`Download token for "${item.slug}" which is not in the catalog.`);
       res.status(500).type('text/plain').send('This file is unavailable. Please contact support.');

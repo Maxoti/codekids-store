@@ -5,7 +5,9 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { config } from './config';
 import { query } from './db';
-import { asyncHandler, errorBody } from './http';
+import { asyncHandler, errorBody, HttpError } from './http';
+import { adminRouter } from './routes/admin';
+import { booksRouter } from './routes/books';
 import { checkoutRouter } from './routes/checkout';
 import { downloadsRouter } from './routes/downloads';
 import { ordersRouter } from './routes/orders';
@@ -24,7 +26,7 @@ export function createApp(): Express {
         // No Origin header = server-to-server (Safaricom callback, health checks, direct links).
         callback(null, !origin || config.frontendOrigins.includes(origin));
       },
-      methods: ['GET', 'POST'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
       maxAge: 600,
     }),
   );
@@ -64,6 +66,8 @@ export function createApp(): Express {
   app.use('/api/orders', ordersRouter);
   app.use('/api/payments', paymentsRouter);
   app.use('/api/downloads', downloadsRouter);
+  app.use('/api/books', booksRouter);
+  app.use('/api/admin', adminRouter);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ message: 'Not found' });
@@ -71,6 +75,10 @@ export function createApp(): Express {
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (res.headersSent) return;
+    if (err instanceof HttpError) {
+      res.status(err.status).json(errorBody(err.message));
+      return;
+    }
     if (err instanceof SyntaxError) {
       res.status(400).json(errorBody('The request was not valid.'));
       return;

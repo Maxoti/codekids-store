@@ -13,6 +13,18 @@ function optional(name, fallback = '') {
     const value = process.env[name];
     return value && value.trim() ? value.trim() : fallback;
 }
+// Cloudflare R2 names (R2_*) are preferred; the older S3_* names still work.
+function requiredEither(primary, fallback) {
+    const value = process.env[primary] || process.env[fallback];
+    if (!value || !value.trim()) {
+        throw new Error(`Missing environment variable: ${primary}`);
+    }
+    return value.trim();
+}
+function optionalEither(primary, fallback, defaultValue = '') {
+    const value = process.env[primary] || process.env[fallback];
+    return value && value.trim() ? value.trim() : defaultValue;
+}
 function stripTrailingSlash(url) {
     return url.replace(/\/+$/, '');
 }
@@ -56,11 +68,11 @@ exports.config = {
         callbackSecret: required('MPESA_CALLBACK_SECRET'),
     },
     s3: {
-        endpoint: optional('S3_ENDPOINT'), // R2: https://<ACCOUNT_ID>.r2.cloudflarestorage.com
-        region: optional('S3_REGION', 'auto'),
-        bucket: required('S3_BUCKET'),
-        accessKeyId: required('S3_ACCESS_KEY_ID'),
-        secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+        endpoint: optionalEither('R2_ENDPOINT', 'S3_ENDPOINT'), // https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+        region: optionalEither('R2_REGION', 'S3_REGION', 'auto'),
+        bucket: requiredEither('R2_BUCKET', 'S3_BUCKET'),
+        accessKeyId: requiredEither('R2_ACCESS_KEY_ID', 'S3_ACCESS_KEY_ID'),
+        secretAccessKey: requiredEither('R2_SECRET_ACCESS_KEY', 'S3_SECRET_ACCESS_KEY'),
     },
     smtp: {
         host: optional('SMTP_HOST'),
@@ -69,6 +81,10 @@ exports.config = {
         user: optional('SMTP_USER'),
         password: optional('SMTP_PASSWORD'),
         from: optional('SMTP_FROM'),
+    },
+    admin: {
+        // The key that unlocks the admin panel. Leave it unset to switch the admin API off.
+        token: optional('ADMIN_TOKEN'),
     },
     downloads: {
         maxPerLink: Number(optional('DOWNLOAD_MAX_PER_LINK', '5')),

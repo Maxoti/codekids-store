@@ -29,7 +29,7 @@ exports.checkoutRouter.post('/', (0, http_1.asyncHandler)(async (req, res) => {
         return;
     }
     // Prices come from the server's own catalog, never from the request.
-    const books = (0, catalog_1.getBooks)(slugs);
+    const books = await (0, catalog_1.getBooks)(slugs);
     if (!books) {
         res.status(400).json((0, http_1.errorBody)('One of the selected books is no longer available.'));
         return;

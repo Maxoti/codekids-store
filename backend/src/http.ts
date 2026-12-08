@@ -9,6 +9,16 @@ export function asyncHandler(
   };
 }
 
+/** An expected problem with a status code the caller should see (400, 404, 409 ...). */
+export class HttpError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 /** Error body the storefront shows to the buyer (it reads `message`). */
 export function errorBody(message: string): { message: string; error: string } {
   return { message, error: message };

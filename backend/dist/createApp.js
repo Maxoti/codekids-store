@@ -11,6 +11,8 @@ const helmet_1 = __importDefault(require("helmet"));
 const config_1 = require("./config");
 const db_1 = require("./db");
 const http_1 = require("./http");
+const admin_1 = require("./routes/admin");
+const books_1 = require("./routes/books");
 const checkout_1 = require("./routes/checkout");
 const downloads_1 = require("./routes/downloads");
 const orders_1 = require("./routes/orders");
@@ -25,7 +27,7 @@ function createApp() {
             // No Origin header = server-to-server (Safaricom callback, health checks, direct links).
             callback(null, !origin || config_1.config.frontendOrigins.includes(origin));
         },
-        methods: ['GET', 'POST'],
+        methods: ['GET', 'POST', 'PATCH', 'DELETE'],
         maxAge: 600,
     }));
     app.use(express_1.default.json({ limit: '50kb' }));
@@ -54,12 +56,18 @@ function createApp() {
     app.use('/api/orders', orders_1.ordersRouter);
     app.use('/api/payments', payments_1.paymentsRouter);
     app.use('/api/downloads', downloads_1.downloadsRouter);
+    app.use('/api/books', books_1.booksRouter);
+    app.use('/api/admin', admin_1.adminRouter);
     app.use((_req, res) => {
         res.status(404).json({ message: 'Not found' });
     });
     app.use((err, _req, res, _next) => {
         if (res.headersSent)
             return;
+        if (err instanceof http_1.HttpError) {
+            res.status(err.status).json((0, http_1.errorBody)(err.message));
+            return;
+        }
         if (err instanceof SyntaxError) {
             res.status(400).json((0, http_1.errorBody)('The request was not valid.'));
             return;
