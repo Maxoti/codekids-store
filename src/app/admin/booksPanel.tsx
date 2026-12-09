@@ -1,183 +1,108 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
-import { CloudUpload, FileText, Loader2, Search, Trash2 } from 'lucide-react';
-import { getKey } from '@/lib/adminApi';
+import { useEffect, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { CloudUpload, Eye, Loader2, Pencil, Trash2, X } from 'lucide-react';
+import {
+  checkFile,
+  createBook,
+  deleteBook,
+  formatBytes,
+  listBooks,
+  listCategories,
+  pdfLink,
+  updateBook,
+  uploadFile,
+} from '@/lib/adminApi';
+import type { AdminBook, AgeOption, Category } from '@/lib/adminApi';
+import { formatKes } from '@/lib/checkout';
 
-/* ------------------------------------------------------------------ */
-/* Types                                                               */
-/* ------------------------------------------------------------------ */
+const INPUT =
+  'w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500';
+const BUTTON =
+  'inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold text-sm px-5 py-2.5 rounded-xl';
 
-interface Category {
-  id: string;
-  name: string;
-}
+const msg = (err: unknown) => (err instanceof Error ? err.message : 'Something went wrong.');
 
-interface Book {
-  id: string;
+interface Draft {
   title: string;
-  author?: string;
-  description?: string;
-  price: number;
-  categoryId?: string;
-  categoryName?: string;
-  coverUrl?: string;
-  fileUrl?: string;
+  description: string;
+  categorySlug: string;
+  ageRange: string;
+  price: string;
+  chapters: string;
 }
+const EMPTY: Draft = { title: '', description: '', categorySlug: '', ageRange: '', price: '999', chapters: '6' };
 
-/* ------------------------------------------------------------------ */
-/* API adapter                                                         */
-/* Adjust the paths / field names here to match your backend. Nothing  */
-/* below this block knows about URLs.                                  */
-/* ------------------------------------------------------------------ */
+type Notice = { kind: 'ok' | 'error'; text: string } | null;
 
-const API = (process.env.NEXT_PUBLIC_API_URL ?? '').replace(/\/$/, '');
-
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { ...(init.headers ?? {}), Authorization: `Bearer ${getKey() ?? ''}` },
-  });
-
-  if (res.status === 401) window.dispatchEvent(new Event('admin-unauthorized'));
-
-  if (!res.ok) {
-    let message = `Request failed (${res.status})`;
-    try {
-      const body = await res.json();
-      const m = body?.message ?? body?.error;
-      if (Array.isArray(m)) message = m.join(', ');
-      else if (typeof m === 'string') message = m;
-    } catch {
-      /* non-JSON error body */
-    }
-    throw new Error(message);
-  }
-  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
-}
-
-const booksApi = {
-  list: () => request<Book[]>('/admin/books'),
-  create: (data: FormData) => request<Book>('/admin/books', { method: 'POST', body: data }),
-  remove: (id: string) => request<void>(`/admin/books/${id}`, { method: 'DELETE' }),
-  categories: () => request<Category[]>('/admin/categories'),
-};
-
-/* ------------------------------------------------------------------ */
-/* Helpers                                                             */
-/* ------------------------------------------------------------------ */
-
-const money = new Intl.NumberFormat('en-KE', {
-  style: 'currency',
-  currency: 'KES',
-  maximumFractionDigits: 0,
-});
-
-const inputClass =
-  'w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500';
-
-/* ------------------------------------------------------------------ */
-/* Component                                                           */
-/* ------------------------------------------------------------------ */
+// ---------------------------------------------------------------------------
 
 export default function BooksPanel({ onGoCategories }: { onGoCategories: () => void }) {
-  const [books, setBooks] = useState<Book[]>([]);
+  const [books, setBooks] = useState<AdminBook[]>([]);
+  const [ages, setAges] = useState<AgeOption[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const [notice, setNotice] = useState<Notice>(null);
+  const [editing, setEditing] = useState<AdminBook | null>(null);
 
-  const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // Initial load. State is only set after the awaited calls resolve.
+  // State is only set inside the promise callbacks, never synchronously in the effect body.
   useEffect(() => {
-    let active = true;
-    Promise.all([booksApi.list(), booksApi.categories()])
+    let cancelled = false;
+    Promise.all([listBooks(), listCategories()])
       .then(([b, c]) => {
-        if (!active) return;
-        setBooks(b);
-        setCategories(c);
+        if (cancelled) return;
+        setBooks(b.books);
+        setAges(b.ageRanges);
+        setCategories(c.categories);
       })
-      .catch((err: unknown) => {
-        if (active) setLoadError(err instanceof Error ? err.message : 'Could not load books.');
+      .catch((err) => {
+        if (!cancelled) setNotice({ kind: 'error', text: msg(err) });
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (!cancelled) setLoaded(true);
       });
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, []);
+  }, [reloadKey]);
 
-  const refreshBooks = useCallback(async () => {
+  const report = (kind: 'ok' | 'error', text: string) => {
+    setNotice({ kind, text });
+    setReloadKey((k) => k + 1);
+  };
+
+  async function preview(slug: string) {
+    const tab = window.open('', '_blank');
     try {
-      setBooks(await booksApi.list());
-      setLoadError('');
+      const { url } = await pdfLink(slug);
+      if (tab) tab.location.href = url;
+      else setNotice({ kind: 'error', text: 'Your browser blocked the preview window. Allow pop-ups for this site.' });
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not refresh books.');
-    }
-  }, []);
-
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return books;
-    return books.filter((b) =>
-      [b.title, b.author, b.categoryName].some((v) => v?.toLowerCase().includes(q)),
-    );
-  }, [books, query]);
-
-  const categoryName = (b: Book) =>
-    b.categoryName ?? categories.find((c) => c.id === b.categoryId)?.name;
-
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const form = e.currentTarget; // capture before awaiting
-    const data = new FormData(form);
-
-    const title = String(data.get('title') ?? '').trim();
-    const price = Number(data.get('price'));
-    const file = data.get('file');
-
-    if (!title) return setFormError('Enter a title.');
-    if (!Number.isFinite(price) || price < 0) return setFormError('Enter a valid price in KES.');
-    if (!(file instanceof File) || file.size === 0) return setFormError('Choose the book file to upload.');
-
-    // Drop an empty optional cover so the server doesn't receive a 0-byte file.
-    const cover = data.get('cover');
-    if (cover instanceof File && cover.size === 0) data.delete('cover');
-
-    setBusy(true);
-    setFormError('');
-    setNotice('');
-    try {
-      await booksApi.create(data);
-      form.reset();
-      setNotice(`"${title}" uploaded.`);
-      await refreshBooks();
-    } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Upload failed.');
-    } finally {
-      setBusy(false);
+      tab?.close();
+      setNotice({ kind: 'error', text: msg(err) });
     }
   }
 
-  async function onDelete(book: Book) {
-    setDeletingId(book.id);
-    setNotice('');
+  async function togglePublish(book: AdminBook) {
+    const next = book.status === 'published' ? 'draft' : 'published';
     try {
-      await booksApi.remove(book.id);
-      setBooks((prev) => prev.filter((b) => b.id !== book.id));
-      setNotice(`"${book.title}" deleted.`);
+      await updateBook(book.slug, { status: next });
+      report('ok', next === 'published' ? `"${book.title}" is now live.` : `"${book.title}" is now hidden from the store.`);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not delete the book.');
-    } finally {
-      setDeletingId(null);
-      setConfirmId(null);
+      report('error', msg(err));
+    }
+  }
+
+  async function remove(book: AdminBook) {
+    if (!window.confirm(`Delete "${book.title}" and its files? This cannot be undone.`)) return;
+    try {
+      await deleteBook(book.slug);
+      report('ok', `"${book.title}" was deleted.`);
+    } catch (err) {
+      report('error', msg(err));
     }
   }
 
@@ -188,211 +113,460 @@ export default function BooksPanel({ onGoCategories }: { onGoCategories: () => v
         <p className="text-sm text-slate-500">Upload new titles and manage what is in the store.</p>
       </header>
 
-      {/* Upload form */}
-      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6">
-        <h2 className="font-extrabold flex items-center gap-2">
-          <CloudUpload className="w-5 h-5 text-blue-600" aria-hidden="true" /> Upload a book
+      {notice && (
+        <div
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            notice.kind === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+        >
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss">
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      <UploadForm ages={ages} categories={categories} onGoCategories={onGoCategories} onDone={report} />
+
+      <section className="bg-white rounded-2xl border border-slate-200 shadow-sm">
+        <h2 className="px-5 pt-5 text-lg font-black">
+          Uploaded books <span className="text-slate-400">({books.length})</span>
         </h2>
-
-        {categories.length === 0 && !loading && (
-          <p className="mt-3 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-            No categories yet.{' '}
-            <button type="button" onClick={onGoCategories} className="font-bold underline">
-              Create a category
-            </button>{' '}
-            to organise your books.
-          </p>
-        )}
-
-        <form onSubmit={onSubmit} className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="block text-sm font-bold">
-            Title
-            <input name="title" type="text" required className={`${inputClass} mt-1 font-normal`} />
-          </label>
-
-          <label className="block text-sm font-bold">
-            Author
-            <input name="author" type="text" className={`${inputClass} mt-1 font-normal`} />
-          </label>
-
-          <label className="block text-sm font-bold">
-            Price (KES)
-            <input
-              name="price"
-              type="number"
-              min={0}
-              step={1}
-              inputMode="numeric"
-              required
-              className={`${inputClass} mt-1 font-normal`}
-            />
-          </label>
-
-          <label className="block text-sm font-bold">
-            Category
-            <select name="categoryId" defaultValue="" className={`${inputClass} mt-1 font-normal`}>
-              <option value="">No category</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block text-sm font-bold sm:col-span-2">
-            Description
-            <textarea
-              name="description"
-              rows={3}
-              className={`${inputClass} mt-1 font-normal resize-y`}
-            />
-          </label>
-
-          <label className="block text-sm font-bold">
-            Book file
-            <input
-              name="file"
-              type="file"
-              required
-              accept=".pdf,.epub,application/pdf,application/epub+zip"
-              className="mt-1 block w-full text-sm font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-bold file:text-blue-700 hover:file:bg-blue-100"
-            />
-          </label>
-
-          <label className="block text-sm font-bold">
-            Cover image <span className="font-normal text-slate-500">(optional)</span>
-            <input
-              name="cover"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              className="mt-1 block w-full text-sm font-normal file:mr-3 file:rounded-lg file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-bold file:text-blue-700 hover:file:bg-blue-100"
-            />
-          </label>
-
-          <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-extrabold px-5 py-2.5 rounded-xl"
-            >
-              {busy ? (
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <CloudUpload className="w-4 h-4" aria-hidden="true" />
-              )}
-              {busy ? 'Uploading…' : 'Upload book'}
-            </button>
-            {formError && (
-              <p className="text-sm text-rose-600" role="alert">
-                {formError}
-              </p>
-            )}
+        {!loaded ? (
+          <p className="p-5 text-sm text-slate-500">Loading…</p>
+        ) : books.length === 0 ? (
+          <p className="p-5 text-sm text-slate-500">No books yet. Use the form above to upload your first one.</p>
+        ) : (
+          <div className="overflow-x-auto p-2">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-slate-500">
+                  <th className="p-3 font-bold">Cover</th>
+                  <th className="p-3 font-bold">Title</th>
+                  <th className="p-3 font-bold">Category</th>
+                  <th className="p-3 font-bold">Age</th>
+                  <th className="p-3 font-bold">Price</th>
+                  <th className="p-3 font-bold">PDF</th>
+                  <th className="p-3 font-bold">Status</th>
+                  <th className="p-3 font-bold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {books.map((book) => (
+                  <tr key={book.slug}>
+                    <td className="p-3">
+                      {book.coverUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={book.coverUrl} alt="" className="w-9 h-12 rounded object-cover bg-slate-100" />
+                      ) : (
+                        <div className="w-9 h-12 rounded bg-slate-100" />
+                      )}
+                    </td>
+                    <td className="p-3 font-bold">{book.title}</td>
+                    <td className="p-3">{book.categoryName ?? '—'}</td>
+                    <td className="p-3 whitespace-nowrap">{book.ageLabel}</td>
+                    <td className="p-3 whitespace-nowrap">{formatKes(book.priceKes)}</td>
+                    <td className="p-3 whitespace-nowrap">
+                      {book.pdfUploaded === true ? (
+                        <span className="text-emerald-700">{book.pdfSize ? formatBytes(book.pdfSize) : 'Uploaded'}</span>
+                      ) : book.pdfUploaded === false ? (
+                        <span className="text-amber-700 font-bold">Missing</span>
+                      ) : (
+                        <span className="text-slate-500">Unchecked</span>
+                      )}
+                    </td>
+                    <td className="p-3">
+                      <button
+                        type="button"
+                        onClick={() => void togglePublish(book)}
+                        title={book.status === 'published' ? 'Click to hide from the store' : 'Click to publish'}
+                        className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+                          book.status === 'published' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'
+                        }`}
+                      >
+                        {book.status === 'published' ? 'Published' : 'Draft'}
+                      </button>
+                    </td>
+                    <td className="p-3">
+                      <div className="flex gap-1.5">
+                        <IconButton label={`Preview PDF of ${book.title}`} tone="blue" onClick={() => void preview(book.slug)}>
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                        </IconButton>
+                        <IconButton label={`Edit ${book.title}`} tone="violet" onClick={() => setEditing(book)}>
+                          <Pencil className="w-4 h-4" aria-hidden="true" />
+                        </IconButton>
+                        <IconButton label={`Delete ${book.title}`} tone="rose" onClick={() => void remove(book)}>
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </IconButton>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </form>
+        )}
       </section>
 
-      {/* List */}
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-extrabold">
-            All books{!loading && <span className="text-slate-500 font-semibold"> ({books.length})</span>}
-          </h2>
-          <label className="relative block w-full sm:w-72">
-            <Search
-              className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search title, author or category"
-              aria-label="Search books"
-              className={`${inputClass} pl-9`}
-            />
-          </label>
+      {editing && (
+        <EditDialog
+          book={editing}
+          ages={ages}
+          categories={categories}
+          onClose={() => setEditing(null)}
+          onSaved={(text) => {
+            setEditing(null);
+            report('ok', text);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Pieces
+// ---------------------------------------------------------------------------
+
+function IconButton({
+  label,
+  tone,
+  onClick,
+  children,
+}: {
+  label: string;
+  tone: 'blue' | 'violet' | 'rose';
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  const colors = {
+    blue: 'bg-blue-100 text-blue-700 hover:bg-blue-200',
+    violet: 'bg-violet-100 text-violet-700 hover:bg-violet-200',
+    rose: 'bg-rose-100 text-rose-700 hover:bg-rose-200',
+  }[tone];
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className={`p-2 rounded-lg ${colors}`}>
+      {children}
+    </button>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="text-xs font-bold text-slate-700 mb-1 block">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function FilePick({
+  label,
+  hint,
+  accept,
+  file,
+  onPick,
+}: {
+  label: string;
+  hint: string;
+  accept: string;
+  file: File | null;
+  onPick: (file: File | null) => void;
+}) {
+  return (
+    <label className="block rounded-xl border-2 border-dashed border-slate-300 hover:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500 p-3 cursor-pointer">
+      <span className="text-xs font-bold text-slate-700 block">{label}</span>
+      <span className="text-sm text-slate-500 break-all">{file ? `${file.name} (${formatBytes(file.size)})` : hint}</span>
+      <input type="file" accept={accept} className="sr-only" onChange={(e) => onPick(e.target.files?.[0] ?? null)} />
+    </label>
+  );
+}
+
+function DetailsFields({
+  draft,
+  setDraft,
+  ages,
+  categories,
+}: {
+  draft: Draft;
+  setDraft: (next: Draft) => void;
+  ages: AgeOption[];
+  categories: Category[];
+}) {
+  const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
+  return (
+    <div className="grid sm:grid-cols-3 gap-4">
+      <div className="sm:col-span-3">
+        <Field label="Book title">
+          <input
+            className={INPUT}
+            value={draft.title}
+            maxLength={80}
+            onChange={(e) => set({ title: e.target.value })}
+            placeholder="e.g. Python for Kids: Beginner Guide"
+          />
+        </Field>
+      </div>
+      <Field label="Age range">
+        <select className={INPUT} value={draft.ageRange || ages[0]?.value || ''} onChange={(e) => set({ ageRange: e.target.value })}>
+          {ages.map((a) => (
+            <option key={a.value} value={a.value}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Category">
+        <select className={INPUT} value={draft.categorySlug} onChange={(e) => set({ categorySlug: e.target.value })}>
+          <option value="">Choose a category</option>
+          {categories.map((c) => (
+            <option key={c.slug} value={c.slug}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Price (KES)">
+        <input className={INPUT} inputMode="numeric" value={draft.price} onChange={(e) => set({ price: e.target.value })} />
+      </Field>
+      <div className="sm:col-span-2">
+        <Field label="Short description (shown on the book card)">
+          <textarea
+            className={INPUT}
+            rows={3}
+            maxLength={300}
+            value={draft.description}
+            onChange={(e) => set({ description: e.target.value })}
+            placeholder="Fun coding projects, smart bots, and step-by-step games"
+          />
+        </Field>
+      </div>
+      <Field label="Chapters">
+        <input className={INPUT} inputMode="numeric" value={draft.chapters} onChange={(e) => set({ chapters: e.target.value })} />
+      </Field>
+    </div>
+  );
+}
+
+/** Turns the form text into the numbers the API wants, or returns a message about what is wrong. */
+function parseDraft(d: Draft, ages: AgeOption[]): string | { title: string; description: string; categorySlug: string; ageRange: string; priceKes: number; chapters: number } {
+  if (d.title.trim().length < 2) return 'Enter the book title.';
+  if (!d.categorySlug) return 'Choose a category.';
+  const priceKes = Number(d.price);
+  if (!Number.isInteger(priceKes) || priceKes < 1) return 'The price must be a whole number of KES.';
+  const chapters = Number(d.chapters);
+  if (!Number.isInteger(chapters) || chapters < 1 || chapters > 60) return 'Chapters must be a whole number from 1 to 60.';
+  return {
+    title: d.title.trim(),
+    description: d.description.trim(),
+    categorySlug: d.categorySlug,
+    ageRange: d.ageRange || ages[0]?.value || '',
+    priceKes,
+    chapters,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Upload form
+// ---------------------------------------------------------------------------
+
+function UploadForm({
+  ages,
+  categories,
+  onGoCategories,
+  onDone,
+}: {
+  ages: AgeOption[];
+  categories: Category[];
+  onGoCategories: () => void;
+  onDone: (kind: 'ok' | 'error', text: string) => void;
+}) {
+  const [draft, setDraft] = useState<Draft>(EMPTY);
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [cover, setCover] = useState<File | null>(null);
+  const [publish, setPublish] = useState(true);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    const parsed = parseDraft(draft, ages);
+    if (typeof parsed === 'string') return setError(parsed);
+    if (!pdf) return setError('Choose the book PDF.');
+    if (!cover) return setError('Choose a cover image.');
+    const bad = checkFile('pdf', pdf) ?? checkFile('cover', cover);
+    if (bad) return setError(bad);
+
+    let slug = '';
+    try {
+      setBusy('Creating book…');
+      slug = (await createBook(parsed)).slug;
+      setBusy('Uploading PDF 0%');
+      await uploadFile(slug, 'pdf', pdf, (f) => setBusy(`Uploading PDF ${Math.round(f * 100)}%`));
+      setBusy('Uploading cover…');
+      await uploadFile(slug, 'cover', cover);
+      if (publish) {
+        setBusy('Publishing…');
+        await updateBook(slug, { status: 'published' });
+      }
+      setDraft(EMPTY);
+      setPdf(null);
+      setCover(null);
+      onDone('ok', publish ? `"${parsed.title}" is live in the store.` : `"${parsed.title}" was saved as a draft.`);
+    } catch (err) {
+      const extra = slug ? ' The book was saved as a draft. Open Edit in the table below to finish it.' : '';
+      setError(msg(err) + extra);
+      if (slug) onDone('error', msg(err) + extra);
+    } finally {
+      setBusy('');
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4" noValidate>
+      <h2 className="flex items-center gap-2 text-lg font-black">
+        <CloudUpload className="w-5 h-5 text-blue-600" aria-hidden="true" /> Upload a book
+      </h2>
+
+      {categories.length === 0 && (
+        <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900">
+          You need a category first.{' '}
+          <button type="button" onClick={onGoCategories} className="font-bold underline">
+            Create a category
+          </button>
+        </p>
+      )}
+
+      <DetailsFields draft={draft} setDraft={setDraft} ages={ages} categories={categories} />
+
+      <div className="grid sm:grid-cols-2 gap-4">
+        <FilePick label="Book PDF (up to 200 MB)" hint="Choose the PDF customers will download" accept="application/pdf,.pdf" file={pdf} onPick={setPdf} />
+        <FilePick label="Cover image (PNG, JPG or WEBP, up to 2 MB)" hint="Choose a cover image" accept="image/png,image/jpeg,image/webp" file={cover} onPick={setCover} />
+      </div>
+
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={publish} onChange={(e) => setPublish(e.target.checked)} className="w-4 h-4" />
+        Publish to the store as soon as the upload finishes
+      </label>
+
+      {error && (
+        <p className="text-sm text-rose-600" role="alert">
+          {error}
+        </p>
+      )}
+
+      <button type="submit" disabled={Boolean(busy)} className={BUTTON}>
+        {busy ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <CloudUpload className="w-4 h-4" aria-hidden="true" />}
+        {busy || 'Upload book'}
+      </button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Edit dialog
+// ---------------------------------------------------------------------------
+
+function EditDialog({
+  book,
+  ages,
+  categories,
+  onClose,
+  onSaved,
+}: {
+  book: AdminBook;
+  ages: AgeOption[];
+  categories: Category[];
+  onClose: () => void;
+  onSaved: (text: string) => void;
+}) {
+  const [draft, setDraft] = useState<Draft>({
+    title: book.title,
+    description: book.description,
+    categorySlug: book.categorySlug ?? '',
+    ageRange: book.ageRange,
+    price: String(book.priceKes),
+    chapters: String(book.chapters),
+  });
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [cover, setCover] = useState<File | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [busy, onClose]);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError('');
+    const parsed = parseDraft(draft, ages);
+    if (typeof parsed === 'string') return setError(parsed);
+    const bad = (pdf && checkFile('pdf', pdf)) || (cover && checkFile('cover', cover));
+    if (bad) return setError(bad);
+
+    try {
+      setBusy('Saving…');
+      await updateBook(book.slug, parsed);
+      if (pdf) {
+        setBusy('Uploading PDF 0%');
+        await uploadFile(book.slug, 'pdf', pdf, (f) => setBusy(`Uploading PDF ${Math.round(f * 100)}%`));
+      }
+      if (cover) {
+        setBusy('Uploading cover…');
+        await uploadFile(book.slug, 'cover', cover);
+      }
+      onSaved(`"${parsed.title}" was updated.`);
+    } catch (err) {
+      setError(msg(err));
+      setBusy('');
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50">
+      <form
+        onSubmit={save}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Edit ${book.title}`}
+        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-white rounded-2xl shadow-2xl p-5 space-y-4"
+        noValidate
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-black">Edit book</h2>
+          <button type="button" onClick={onClose} disabled={Boolean(busy)} aria-label="Close" className="p-1.5 rounded-lg hover:bg-slate-100">
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
         </div>
 
-        {notice && (
-          <p className="text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2" role="status">
-            {notice}
+        <DetailsFields draft={draft} setDraft={setDraft} ages={ages} categories={categories} />
+
+        <div className="grid sm:grid-cols-2 gap-4">
+          <FilePick label="Replace the PDF" hint="Leave empty to keep the current PDF" accept="application/pdf,.pdf" file={pdf} onPick={setPdf} />
+          <FilePick label="Replace the cover" hint="Leave empty to keep the current cover" accept="image/png,image/jpeg,image/webp" file={cover} onPick={setCover} />
+        </div>
+
+        {error && (
+          <p className="text-sm text-rose-600" role="alert">
+            {error}
           </p>
         )}
-        {loadError && (
-          <p className="text-sm text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2" role="alert">
-            {loadError}
-          </p>
-        )}
 
-        {loading ? (
-          <div className="py-12 grid place-items-center">
-            <Loader2 className="w-6 h-6 animate-spin text-blue-600" aria-label="Loading books" />
-          </div>
-        ) : filtered.length === 0 ? (
-          <p className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-            {books.length === 0
-              ? 'No books yet. Upload your first book above.'
-              : 'No books match your search.'}
-          </p>
-        ) : (
-          <ul className="bg-white rounded-2xl border border-slate-200 shadow-sm divide-y divide-slate-100">
-            {filtered.map((book) => (
-              <li key={book.id} className="flex items-center gap-4 p-4">
-                <div className="w-12 h-16 shrink-0 rounded-lg bg-slate-100 overflow-hidden grid place-items-center">
-                  {book.coverUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={book.coverUrl} alt="" className="w-full h-full object-cover" />
-                  ) : (
-                    <FileText className="w-5 h-5 text-slate-400" aria-hidden="true" />
-                  )}
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold truncate">{book.title}</p>
-                  <p className="text-sm text-slate-500 truncate">
-                    {[book.author, categoryName(book)].filter(Boolean).join(' · ') || 'No author or category'}
-                  </p>
-                </div>
-
-                <p className="font-extrabold text-sm whitespace-nowrap">{money.format(book.price)}</p>
-
-                {confirmId === book.id ? (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onDelete(book)}
-                      disabled={deletingId === book.id}
-                      className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white text-sm font-bold px-3 py-2 rounded-xl"
-                    >
-                      {deletingId === book.id && (
-                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      )}
-                      Delete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmId(null)}
-                      className="text-sm font-bold text-slate-600 hover:text-slate-900 px-2 py-2"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmId(book.id)}
-                    aria-label={`Delete ${book.title}`}
-                    className="p-2 rounded-xl text-slate-500 hover:text-rose-600 hover:bg-rose-50"
-                  >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </>
+        <div className="flex gap-2">
+          <button type="submit" disabled={Boolean(busy)} className={BUTTON}>
+            {busy && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+            {busy || 'Save changes'}
+          </button>
+          <button type="button" onClick={onClose} disabled={Boolean(busy)} className="px-5 py-2.5 rounded-xl text-sm font-bold bg-slate-100 hover:bg-slate-200">
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }

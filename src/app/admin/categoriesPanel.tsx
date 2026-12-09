@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { createCategory, deleteCategory, listCategories, renameCategory } from '@/lib/adminApi';
@@ -11,22 +11,27 @@ export default function CategoriesPanel() {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    try {
-      setCategories((await listCategories()).categories);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load categories.');
-    }
-  }, []);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-  }, [load]);
+    let cancelled = false;
+    listCategories()
+      .then((r) => {
+        if (!cancelled) setCategories(r.categories);
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not load categories.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
 
   async function run(action: () => Promise<unknown>) {
     setError('');
     try {
       await action();
-      await load();
+      setReloadKey((k) => k + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
     }
