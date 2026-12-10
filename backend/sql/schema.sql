@@ -90,3 +90,9 @@ INSERT INTO books (slug, title, description, category_slug, age_range, price_kes
    'Game Loops, Scoreboards, and Playable Projects for Young Creators',
    'game-design', '9-13', 999, 6, 'ebooks/build-cool-games/full.pdf', 'published', 4)
 ON CONFLICT (slug) DO NOTHING;
+
+-- A receipt can settle only one order.
+CREATE UNIQUE INDEX IF NOT EXISTS orders_mpesa_receipt_uniq
+  ON orders (mpesa_receipt) WHERE mpesa_receipt IS NOT NULL;
+-- Keeps the sweep cheap.
+CREATE INDEX IF NOT EXISTS orders_pending_idx ON orders (created_at) WHERE status = 'pending';

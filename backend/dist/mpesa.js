@@ -8,11 +8,16 @@ const BASE_URL = config_1.config.mpesa.env === 'production' ? 'https://api.safar
 const TIMEOUT_MS = 20_000;
 const UNREACHABLE_MESSAGE = 'M-Pesa is not reachable right now. Please try again in a moment.';
 /** `message` is for the logs, `userMessage` is safe to show the buyer. */
+/** `message` is for the logs, `userMessage` is safe to show the buyer. */
 class MpesaError extends Error {
     userMessage;
-    constructor(message, userMessage) {
+    outcomeUnknown;
+    constructor(message, userMessage, 
+    /** True when the request may have reached Safaricom, so the buyer might still get a prompt. */
+    outcomeUnknown = false) {
         super(message);
         this.userMessage = userMessage;
+        this.outcomeUnknown = outcomeUnknown;
         this.name = 'MpesaError';
     }
 }
@@ -55,7 +60,7 @@ async function darajaPost(path, body) {
         });
     }
     catch (err) {
-        throw new MpesaError(`Daraja request to ${path} failed: ${describe(err)}`, UNREACHABLE_MESSAGE);
+        throw new MpesaError(`Daraja request to ${path} failed: ${describe(err)}`, UNREACHABLE_MESSAGE, true);
     }
     if (res.status === 401)
         cachedToken = null;
@@ -96,7 +101,7 @@ async function stkPush(input) {
         PartyB: config_1.config.mpesa.partyB,
         PhoneNumber: input.phone,
         CallBackURL: callbackUrl,
-        AccountReference: 'CodeKidsHub',
+        AccountReference: 'CodeKids',
         TransactionDesc: 'eBook order',
     });
     const checkoutRequestId = data.CheckoutRequestID;

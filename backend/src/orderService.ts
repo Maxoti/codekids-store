@@ -13,15 +13,39 @@ const RECONCILE_EVERY_SECONDS = 12;
 // Create and look up
 // ---------------------------------------------------------------------------
 
+// Paste this over the existing createOrder in src/orderService.ts (the imports there already cover it:
+// crypto, withTransaction and CatalogBook). Do not add this file to the project.
+
 export async function createOrder(input: {
   phone: string;
   email: string;
   books: CatalogBook[];
-}): Promise<{ orderId: string; amountKes: number }> {
-  const orderId = crypto.randomUUID();
+}): Promise<{ orderId: string; amountKes: number; reused: boolean }> {
   const amountKes = input.books.reduce((sum, book) => sum + book.priceKes, 0);
+  const cartKey = input.books
+    .map((book) => book.slug)
+    .sort()
+    .join(',');
 
-  await withTransaction(async (client) => {
+  return withTransaction(async (client) => {
+    // One request per phone number at a time. A second, simultaneous request waits here,
+    // then finds the order the first one created.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [input.phone]);
+
+    const existing = await client.query<{ id: string; amount_kes: number }>(
+      `SELECT o.id, o.amount_kes
+       FROM orders o
+       WHERE o.phone = $1 AND o.status = 'pending' AND o.created_at > now() - interval '2 minutes'
+         AND (SELECT string_agg(oi.slug, ',' ORDER BY oi.slug COLLATE "C")
+              FROM order_items oi WHERE oi.order_id = o.id) = $2
+       ORDER BY o.created_at DESC
+       LIMIT 1`,
+      [input.phone, cartKey],
+    );
+    const hit = existing.rows[0];
+    if (hit) return { orderId: hit.id, amountKes: hit.amount_kes, reused: true };
+
+    const orderId = crypto.randomUUID();
     await client.query('INSERT INTO orders (id, phone, email, amount_kes) VALUES ($1, $2, $3, $4)', [
       orderId,
       input.phone,
@@ -35,9 +59,8 @@ export async function createOrder(input: {
         [orderId, book.slug, book.title, book.priceKes, crypto.randomBytes(24).toString('hex')],
       );
     }
+    return { orderId, amountKes, reused: false };
   });
-
-  return { orderId, amountKes };
 }
 
 /** Stops one phone number from being spammed with prompts. */

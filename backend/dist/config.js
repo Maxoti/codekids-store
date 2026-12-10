@@ -82,6 +82,11 @@ exports.config = {
         password: optional('SMTP_PASSWORD'),
         from: optional('SMTP_FROM'),
     },
+    // Resend's web API (port 443) works on hosts that block SMTP ports. Preferred when set.
+    email: {
+        resendApiKey: optional('RESEND_API_KEY'),
+        from: optional('EMAIL_FROM') || optional('SMTP_FROM'),
+    },
     admin: {
         // The key that unlocks the admin panel. Leave it unset to switch the admin API off.
         token: optional('ADMIN_TOKEN'),

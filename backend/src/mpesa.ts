@@ -6,10 +6,13 @@ const TIMEOUT_MS = 20_000;
 const UNREACHABLE_MESSAGE = 'M-Pesa is not reachable right now. Please try again in a moment.';
 
 /** `message` is for the logs, `userMessage` is safe to show the buyer. */
+/** `message` is for the logs, `userMessage` is safe to show the buyer. */
 export class MpesaError extends Error {
   constructor(
     message: string,
     public readonly userMessage: string,
+    /** True when the request may have reached Safaricom, so the buyer might still get a prompt. */
+    public readonly outcomeUnknown = false,
   ) {
     super(message);
     this.name = 'MpesaError';
@@ -21,7 +24,6 @@ interface DarajaResponse {
   status: number;
   data: Record<string, unknown>;
 }
-
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
 async function getAccessToken(): Promise<string> {
@@ -67,7 +69,7 @@ async function darajaPost(path: string, body: Record<string, unknown>): Promise<
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
   } catch (err) {
-    throw new MpesaError(`Daraja request to ${path} failed: ${describe(err)}`, UNREACHABLE_MESSAGE);
+    throw new MpesaError(`Daraja request to ${path} failed: ${describe(err)}`, UNREACHABLE_MESSAGE, true);
   }
 
   if (res.status === 401) cachedToken = null;
@@ -118,7 +120,7 @@ export async function stkPush(input: { phone: string; amountKes: number }): Prom
     PartyB: config.mpesa.partyB,
     PhoneNumber: input.phone,
     CallBackURL: callbackUrl,
-    AccountReference: 'CodeKidsHub',
+    AccountReference: 'CodeKids',
     TransactionDesc: 'eBook order',
   });
 

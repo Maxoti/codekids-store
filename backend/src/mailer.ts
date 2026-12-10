@@ -38,13 +38,14 @@ export async function sendDownloadEmail(input: {
   amountKes: number;
   items: DownloadLink[];
 }): Promise<'sent' | 'skipped'> {
-  const mailer = getTransporter();
-  if (!mailer) return 'skipped';
+  const useResend = Boolean(config.email.resendApiKey && config.email.from);
+  const mailer = useResend ? null : getTransporter();
+  if (!useResend && !mailer) return 'skipped';
 
   const { linkValidDays, maxPerLink } = config.downloads;
 
   const text = [
-    'Thank you for your purchase from CodeKids Hub!',
+    'Thank you for your purchase from CodeKids Store!',
     '',
     `Amount paid: ${formatKes(input.amountKes)}`,
     '',
@@ -72,12 +73,25 @@ export async function sendDownloadEmail(input: {
       </p>
     </div>`;
 
-  await mailer.sendMail({
-    from: config.smtp.from,
-    to: input.to,
-    subject: 'Your CodeKids Hub eBooks',
-    text,
-    html,
-  });
+  const subject = 'Your CodeKids Store eBooks';
+
+  if (useResend) {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${config.email.resendApiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ from: config.email.from, to: [input.to], subject, text, html }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 300);
+      throw new Error(`Resend refused the email (HTTP ${res.status}): ${detail}`);
+    }
+    return 'sent';
+  }
+
+  await mailer?.sendMail({ from: config.smtp.from, to: input.to, subject, text, html });
   return 'sent';
 }
