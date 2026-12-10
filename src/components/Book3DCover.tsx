@@ -1,12 +1,17 @@
 ﻿import Image from 'next/image';
 
 interface Book3DCoverProps {
-  coverUrl: string;
+  /** The cover address from the API, or null for a book that has no cover yet. */
+  coverUrl: string | null;
   title: string;
   ageBadge: string;
+  /** Used for the placeholder when there is no cover image. */
+  gradient?: string | null;
 }
 
-export function Book3DCover({ coverUrl, title, ageBadge }: Book3DCoverProps) {
+const FALLBACK_GRADIENT = 'linear-gradient(135deg, #1D4ED8 0%, #38BDF8 100%)';
+
+export function Book3DCover({ coverUrl, title, ageBadge, gradient }: Book3DCoverProps) {
   return (
     <div className="relative group w-40 sm:w-44 mx-auto select-none">
       {/* Overlapping Top-Left Age Pill */}
@@ -26,13 +31,27 @@ export function Book3DCover({ coverUrl, title, ageBadge }: Book3DCoverProps) {
           className="absolute inset-y-0 left-3 w-[1.5px] z-10 bg-black/30 pointer-events-none"
         />
 
-        <Image
-          src={coverUrl}
-          alt={title}
-          width={320}
-          height={512}
-          className="w-full aspect-[1/1.6] object-cover block"
-        />
+        {coverUrl ? (
+          // `unoptimized`: the cover address redirects to short-lived storage links, which the
+          // Next.js image optimizer cannot cache, and it avoids needing remotePatterns config.
+          <Image
+            src={coverUrl}
+            alt={title}
+            width={320}
+            height={512}
+            unoptimized
+            className="w-full aspect-[1/1.6] object-cover block"
+          />
+        ) : (
+          <div
+            role="img"
+            aria-label={title}
+            className="w-full aspect-[1/1.6] flex items-center justify-center p-4 text-center text-white font-black text-lg leading-tight"
+            style={{ background: gradient ?? FALLBACK_GRADIENT }}
+          >
+            {title}
+          </div>
+        )}
       </div>
     </div>
   );

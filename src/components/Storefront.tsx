@@ -44,8 +44,9 @@ export interface PublicBook {
   rating?: number;
   reviewCount?: number;
   chapterCount: number;
-  coverPath: string;
-  samplePath: string;
+  coverPath: string | null;        // was: coverPath: string;
+  themeGradient?: string | null;   // new line
+  samplePath?: string;             // was: samplePath: string;
 }
 
 type Checkout =
@@ -251,7 +252,7 @@ export default function Storefront({ books }: { books: PublicBook[] }) {
             </div>
             <div>
               <span className="font-black text-xl tracking-tight text-slate-900 block leading-none">
-                CodeKids <span className="text-blue-600">Hub</span>
+                CodeKids <span className="text-blue-600">Store</span>
               </span>
               <span className="text-[11px] font-semibold text-slate-500">
                 Read • Learn • Code • Grow
@@ -718,7 +719,7 @@ function BookCard({
 
   return (
     <article className="flex flex-col rounded-2xl bg-white border border-slate-200 shadow-sm hover:shadow-md transition p-4">
-      <Book3DCover coverUrl={book.coverPath} title={book.title} ageBadge={book.ageBadge} />
+      <Book3DCover coverUrl={book.coverPath} title={book.title} ageBadge={book.ageBadge} gradient={book.themeGradient} />
 
       <div className="mt-4 flex-1">
         <h3 className="font-black text-slate-900 leading-snug">{book.title}</h3>
@@ -733,14 +734,16 @@ function BookCard({
 
       <p className="mt-3 text-xl font-black text-slate-900">{formatKes(book.priceKes)}</p>
 
-      <a
-        href={book.samplePath}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="mt-3 inline-flex items-center justify-center gap-1.5 text-sm font-bold text-blue-600 hover:underline"
-      >
-        <Eye className="w-4 h-4" aria-hidden="true" /> Preview Free Sample
-      </a>
+     {book.samplePath && (
+  <a
+    href={book.samplePath}
+    target="_blank"
+    rel="noopener noreferrer"
+    className="mt-3 inline-flex items-center justify-center gap-1.5 text-sm font-bold text-blue-600 hover:underline"
+  >
+    <Eye className="w-4 h-4" aria-hidden="true" /> Preview Free Sample
+  </a>
+)}
 
       <button
         type="button"
